@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>业务人员销售管理仪表盘</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        body { background-color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        .clickable-cell { cursor: pointer; color: #3b82f6; text-decoration: underline; text-decoration-color: rgba(59, 130, 246, 0.4); text-underline-offset: 4px; transition: all 0.2s; font-weight: 500; }
+        .clickable-cell:hover { color: #2563eb; text-decoration-color: #2563eb; }
+        .modal-enter-active, .modal-leave-active { transition: opacity 0.3s ease; }
+        .modal-enter-from, .modal-leave-to { opacity: 0; }
+    </style>
+</head>
+<body class="p-6">
+    <div id="app" class="max-w-7xl mx-auto">
+        
+        <div class="mb-6 flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-gray-800">业务人员综合数据看板 (2025年度)</h1>
+            <span class="text-sm text-gray-500">数据更新时间：2025-06 </span>
+        </div>
+
+        <div class="bg-white rounded-lg shadow overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200 text-sm text-center">
+                    <thead class="bg-gray-50 text-gray-600 font-semibold">
+                        <tr>
+                            <th class="px-4 py-3 text-left">业务人员</th>
+                            <th class="px-4 py-3">年度任务金额(万)</th>
+                            <th class="px-4 py-3">累计完成金额(万)</th>
+                            <th class="px-4 py-3">累计利润(万)</th>
+                            <th class="px-4 py-3">累计回款(万)</th>
+                            <th class="px-4 py-3">本月任务指标(万)</th>
+                            <th class="px-4 py-3">本月完成率</th>
+                            <th class="px-4 py-3">跟进项目数量</th>
+                            <th class="px-4 py-3">应收账款(万)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 bg-white">
+                        <tr v-for="user in salesData" :key="user.name" class="hover:bg-gray-50 transition-colors">
+                            <td class="px-4 py-3 font-medium text-gray-900 text-left">{{ user.name }}</td>
+                            <td class="px-4 py-3 text-gray-700">{{ user.annualTarget }}</td>
+                            <td class="px-4 py-3 text-green-600 font-semibold">{{ user.accCompleted }}</td>
+                            <td class="px-4 py-3 text-blue-600">{{ user.accProfit }}</td>
+                            <td class="px-4 py-3 text-gray-700">{{ user.accCollection }}</td>
+                            <td class="px-4 py-3 text-gray-700">{{ user.monthTarget }}</td>
+                            <td class="px-4 py-3">
+                                <div class="flex items-center justify-center gap-2">
+                                    <span :class="user.monthRate >= 100 ? 'text-green-600' : 'text-orange-500'">{{ user.monthRate }}%</span>
+                                    <div class="w-16 bg-gray-200 rounded-full h-1.5">
+                                        <div class="h-1.5 rounded-full" :class="user.monthRate >= 100 ? 'bg-green-500' : 'bg-orange-500'" :style="{ width: Math.min(user.monthRate, 100) + '%' }"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <span class="clickable-cell" @click="openProjectModal(user)">
+                                    {{ Object.values(user.projects).reduce((a, b) => a + b, 0) }} 个
+                                </span>
+                            </td>
+                            <td class="px-4 py-3">
+                                <span class="clickable-cell text-red-600" @click="openARModal(user)">
+                                    {{ (user.ar.overdue + user.ar.normal).toFixed(2) }}
+                                </span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <transition name="modal">
+            <div v-if="showProjectModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+                <div class="bg-white rounded-lg shadow-xl w-[500px] p-6 relative">
+                    <button @click="showProjectModal = false" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                    <h2 class="text-xl font-bold mb-4 border-b pb-2">《{{ currentUser.name }}》 - 跟进项目漏斗</h2>
+                    
+                    <div class="space-y-4 mt-4">
+                        <div v-for="(count, status) in currentUser.projects" :key="status" class="flex items-center">
+                            <div class="w-24 text-sm text-gray-600 text-right pr-4">{{ status }}</div>
+                            <div class="flex-1">
+                                <div class="h-6 bg-blue-100 rounded-md relative flex items-center">
+                                    <div class="h-full bg-blue-500 rounded-md" :style="{ width: (count / maxProjectCount * 100) + '%' }"></div>
+                                    <span class="absolute left-2 text-xs font-bold text-gray-800 mix-blend-multiply">{{ count }} 个</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-6 text-right">
+                        <button @click="showProjectModal = false" class="px-4 py-2 bg-gray-100 text-gray-700 rounded hover:bg-gray-200 text-sm">关闭</button>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+        <transition name="modal">
+            <div v-if="showARModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+                <div class="bg-white rounded-lg shadow-xl w-[400px] p-6 relative">
+                    <button @click="showARModal = false" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                    <h2 class="text-xl font-bold mb-4 border-b pb-2">《{{ currentUser.name }}》 - 应收账款结构</h2>
+                    
+                    <div class="mt-4 bg-gray-50 rounded-lg p-4">
+                        <div class="flex justify-between items-center mb-4 pb-2 border-b border-gray-200">
+                            <span class="text-gray-600 font-medium">总应收金额：</span>
+                            <span class="text-xl font-bold text-gray-800">{{ (currentUser.ar.overdue + currentUser.ar.normal).toFixed(2) }} 万元</span>
+                        </div>
+                        <div class="flex justify-between items-center mb-3">
+                            <div class="flex items-center">
+                                <span class="w-3 h-3 rounded-full bg-red-500 mr-2"></span>
+                                <span class="text-sm text-gray-600">已到期 (超期)</span>
+                            </div>
+                            <span class="text-sm font-bold text-red-600">{{ currentUser.ar.overdue }} 万</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <div class="flex items-center">
+                                <span class="w-3 h-3 rounded-full bg-green-500 mr-2"></span>
+                                <span class="text-sm text-gray-600">未到期 (正常)</span>
+                            </div>
+                            <span class="text-sm font-bold text-green-600">{{ currentUser.ar.normal }} 万</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </transition>
+
+    </div>
+
+    <script>
+        const { createApp, ref, computed } = Vue;
+
+        createApp({
+            // 找到 setup() { ... } 里面的内容，替换为下面这段
+            setup() {
+                // 1. 初始化一个空数组，用来接收来自阿里云的数据
+                const salesData = ref([]);
+
+                // 2. 弹窗控制状态
+                const showProjectModal = ref(false);
+                const showARModal = ref(false);
+                const currentUser = ref(null);
+
+                // 3. 核心：从阿里云 OSS 获取最新数据
+                onMounted(() => {
+                    // 【注意】请将下面的链接换成你在阿里云 OSS 里复制的 data.json 的真实链接
+                    const aliyunUrl = 'https://sales-dashboard.oss-cn-beijing.aliyuncs.com/data.json';
+                    
+                    // 后面加 t=时间戳 是为了防止浏览器因为缓存而不显示最新数据
+                    fetch(aliyunUrl + '?t=' + new Date().getTime())
+                        .then(response => {
+                            if (!response.ok) throw new Error('网络请求失败');
+                            return response.json();
+                        })
+                        .then(data => {
+                            salesData.value = data; // 将获取的数据同步到页面
+                            console.log('数据加载成功');
+                        })
+                        .catch(error => {
+                            console.error('数据读取失败:', error);
+                            alert('无法从阿里云获取数据，请检查链接或 OSS 跨域设置');
+                        });
+                });
+
+                // 4. 交互逻辑（保持不变）
+                const openProjectModal = (user) => {
+                    currentUser.value = user;
+                    showProjectModal.value = true;
+                };
+
+                const openARModal = (user) => {
+                    currentUser.value = user;
+                    showARModal.value = true;
+                };
+
+                const maxProjectCount = computed(() => {
+                    if (!currentUser.value) return 1;
+                    return Math.max(...Object.values(currentUser.value.projects));
+                });
+
+                return {
+                    salesData,
+                    showProjectModal, showARModal,
+                    currentUser,
+                    openProjectModal, openARModal,
+                    maxProjectCount
+                }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>
