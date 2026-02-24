@@ -136,36 +136,37 @@
         createApp({
             // 找到 setup() { ... } 里面的内容，替换为下面这段
             setup() {
-                // 1. 初始化一个空数组，用来接收来自阿里云的数据
-                const salesData = ref([]);
+                // 1. 初始化数据：用于接收来自阿里云的 JSON 数据
+                const salesData = Vue.ref([]);
 
                 // 2. 弹窗控制状态
-                const showProjectModal = ref(false);
-                const showARModal = ref(false);
-                const currentUser = ref(null);
+                const showProjectModal = Vue.ref(false);
+                const showARModal = Vue.ref(false);
+                const currentUser = Vue.ref(null);
 
-                // 3. 核心：从阿里云 OSS 获取最新数据
-                onMounted(() => {
-                    // 【注意】请将下面的链接换成你在阿里云 OSS 里复制的 data.json 的真实链接
+                // 3. 核心逻辑：网页一打开就去抓取阿里云的数据
+                Vue.onMounted(() => {
+                    // 请确保这个链接在浏览器里能直接打开并看到 JSON 内容
                     const aliyunUrl = 'https://sales-dashboard.oss-cn-beijing.aliyuncs.com/data.json';
                     
-                    // 后面加 t=时间戳 是为了防止浏览器因为缓存而不显示最新数据
+                    // 加上时间戳 ?t=... 确保每次拿到的都是最新数据，而不是浏览器缓存
                     fetch(aliyunUrl + '?t=' + new Date().getTime())
                         .then(response => {
-                            if (!response.ok) throw new Error('网络请求失败');
+                            if (!response.ok) throw new Error('无法连接到数据源');
                             return response.json();
                         })
                         .then(data => {
-                            salesData.value = data; // 将获取的数据同步到页面
-                            console.log('数据加载成功');
+                            salesData.value = data;
+                            console.log('✅ 阿里云数据同步成功');
                         })
                         .catch(error => {
-                            console.error('数据读取失败:', error);
-                            alert('无法从阿里云获取数据，请检查链接或 OSS 跨域设置');
+                            console.error('❌ 数据加载失败:', error);
+                            // 如果报错，通常是由于 OSS 没设置“跨域规则(CORS)”导致的
+                            alert('数据加载失败，请确认阿里云 OSS 已开启跨域访问 (CORS)');
                         });
                 });
 
-                // 4. 交互逻辑（保持不变）
+                // 4. 交互逻辑
                 const openProjectModal = (user) => {
                     currentUser.value = user;
                     showProjectModal.value = true;
@@ -176,16 +177,21 @@
                     showARModal.value = true;
                 };
 
-                const maxProjectCount = computed(() => {
-                    if (!currentUser.value) return 1;
-                    return Math.max(...Object.values(currentUser.value.projects));
+                // 计算进度条比例
+                const maxProjectCount = Vue.computed(() => {
+                    if (!currentUser.value || !currentUser.value.projects) return 1;
+                    const counts = Object.values(currentUser.value.projects);
+                    return counts.length > 0 ? Math.max(...counts) : 1;
                 });
 
+                // 5. 将所有需要在 HTML 模板里使用的变量返回
                 return {
                     salesData,
-                    showProjectModal, showARModal,
+                    showProjectModal, 
+                    showARModal,
                     currentUser,
-                    openProjectModal, openARModal,
+                    openProjectModal, 
+                    openARModal,
                     maxProjectCount
                 }
             }
